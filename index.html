@@ -32,6 +32,7 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);p
 nav button{flex:1;background:none;padding:10px;border-radius:10px;color:var(--mute);font-weight:600}
 nav button.on{background:var(--accent);color:#fff}
 #toast{position:fixed;left:16px;right:16px;bottom:84px;text-align:center;background:var(--lamp);color:#1b1f3b;padding:12px;border-radius:12px;font-weight:600}
+#view{overflow:auto;max-height:70vh;margin-top:14px;border-radius:12px}#shot{width:100%;display:block}#shot.zoom{width:300%}
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--lamp)}
 </style>
@@ -42,6 +43,7 @@ nav button.on{background:var(--accent);color:#fff}
 <section id="home">
   <div class="screen"><b id="clock">00:00</b><span>Мой компьютер</span></div>
   <div class="stand"></div>
+  <div id="view" hidden><img id="shot" alt="Снимок экрана"></div>
   <h2>Быстрые действия</h2>
   <div class="grid">
     <button class="key" data-cmd="screenshot"><i>📸</i>Скриншот</button>
@@ -86,12 +88,25 @@ function toast(text){
   $('toast').textContent = text; $('toast').hidden = false;
   clearTimeout(timer); timer = setTimeout(() => $('toast').hidden = true, 2000);
 }
-document.querySelectorAll('.key').forEach(b => b.onclick = () => {
+async function api(path, method){
+  const r = await fetch(path, {method, headers: {'X-Init-Data': tg?.initData || ''}});
+  if (!r.ok) throw new Error(r.status === 403 ? 'Нет доступа. Откройте пульт из бота' : 'Ошибка на компьютере');
+  return r;
+}
+document.querySelectorAll('.key').forEach(b => b.onclick = async () => {
   const cmd = b.dataset.cmd;
   if (!cmd) return toast('Эта кнопка пока не подключена');
-  if (!tg) return toast('Откройте пульт из Telegram');
-  tg.sendData(cmd);
+  try {
+    if (cmd === 'lock') { await api('/lock', 'POST'); return toast('Компьютер заблокирован'); }
+    toast('Делаю снимок…');
+    const blob = await (await api('/screenshot', 'GET')).blob();
+    URL.revokeObjectURL($('shot').src);
+    $('shot').src = URL.createObjectURL(blob);
+    $('view').hidden = false;
+    toast('Нажмите на снимок, чтобы увеличить');
+  } catch (e) { toast(e.message); }
 });
+$('shot').onclick = () => $('shot').classList.toggle('zoom');
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('section').forEach(s => s.hidden = s.id !== b.dataset.tab);
